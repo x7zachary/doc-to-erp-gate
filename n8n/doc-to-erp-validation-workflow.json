@@ -1,0 +1,169 @@
+{
+  "name": "Doc-to-ERP Deterministic Validation Gate",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "invoice-gate",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-webhook-in",
+      "name": "Invoice Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "invoice-gate-v1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://doc-to-erp:8011/api/documents",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ raw_text: $json.body.raw_text || $json.raw_text }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "node-validate",
+      "name": "Validate via FastAPI Gate",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-ready",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "ready_for_erp",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "node-if-valid",
+      "name": "Passed Hard Rules?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://doc-to-erp:8011/api/documents/{{ $json.id }}/post-erp",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"reviewer\": \"n8n-auto-gate\"}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "node-post-erp",
+      "name": "Post to ERP",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [980, 180]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'posted', doc_id: $json.id, invoice_no: $json.invoice_no, erp_voucher_id: $json.erp_voucher_id }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "node-respond-ok",
+      "name": "Respond 200 Posted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1220, 180]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'needs_review', doc_id: $json.id, invoice_no: $json.invoice_no, discrepancy_count: $json.discrepancy_count, discrepancies: $json.discrepancies }) }}",
+        "options": {
+          "responseCode": 422
+        }
+      },
+      "id": "node-respond-blocked",
+      "name": "Respond 422 Blocked",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [980, 420]
+    }
+  ],
+  "connections": {
+    "Invoice Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate via FastAPI Gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate via FastAPI Gate": {
+      "main": [
+        [
+          {
+            "node": "Passed Hard Rules?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Passed Hard Rules?": {
+      "main": [
+        [
+          {
+            "node": "Post to ERP",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 422 Blocked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post to ERP": {
+      "main": [
+        [
+          {
+            "node": "Respond 200 Posted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}
