@@ -1,0 +1,659 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cross-Border Doc-to-ERP Validation Pipeline</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #f6f7f4;
+        --surface: #ffffff;
+        --subtle: #ecefe9;
+        --ink: #0f1b24;
+        --muted: #455460;
+        --border: #d5dcd4;
+        --accent: #0d52bd;
+        --accent-hover: #093f96;
+        --accent-soft: #e7effb;
+        --positive: #0d7a56;
+        --positive-soft: #e5f5ee;
+        --warn: #a35200;
+        --warn-soft: #fff3e4;
+        --danger: #b42318;
+        --danger-soft: #fef3f2;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: 'Plus Jakarta Sans', 'Noto Sans SC', system-ui, sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        font-size: 15px;
+        line-height: 1.55;
+      }
+
+      .tabular {
+        font-variant-numeric: tabular-nums;
+      }
+
+      header {
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+        padding: 14px 24px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .brand {
+        font-size: 18px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+      }
+
+      .header-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
+      button,
+      a.btn-link {
+        font: inherit;
+        cursor: pointer;
+        border-radius: 8px;
+        padding: 8px 14px;
+        font-weight: 600;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--ink);
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        transition-property: background-color, border-color, color;
+        transition-duration: 160ms;
+      }
+
+      button.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #ffffff;
+      }
+
+      button.primary:hover {
+        background: var(--accent-hover);
+      }
+
+      button.approve-btn {
+        background: var(--positive);
+        border-color: var(--positive);
+        color: #ffffff;
+      }
+
+      button:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+
+      .metrics-bar {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        border-bottom: 1px solid var(--border);
+        background: var(--surface);
+      }
+
+      .metric-cell {
+        padding: 14px 24px;
+        border-right: 1px solid var(--border);
+      }
+
+      .metric-cell:last-child {
+        border-right: none;
+      }
+
+      .metric-label {
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      .metric-value {
+        font-size: 24px;
+        font-weight: 800;
+        margin-top: 2px;
+      }
+
+      .workspace {
+        display: grid;
+        grid-template-columns: 340px 1fr;
+        min-height: calc(100vh - 134px);
+      }
+
+      .sidebar {
+        border-right: 1px solid var(--border);
+        background: var(--surface);
+        overflow-y: auto;
+      }
+
+      .sidebar-header {
+        padding: 14px 18px;
+        border-bottom: 1px solid var(--border);
+        font-weight: 700;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .queue-item {
+        padding: 14px 18px;
+        border-bottom: 1px solid var(--border);
+        cursor: pointer;
+      }
+
+      .queue-item:hover {
+        background: var(--bg);
+      }
+
+      .queue-item.active {
+        background: var(--accent-soft);
+      }
+
+      .queue-subject {
+        font-weight: 700;
+        margin: 0 0 4px;
+      }
+
+      .queue-meta {
+        font-size: 13px;
+        color: var(--muted);
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .status-ready {
+        color: var(--accent);
+        font-weight: 700;
+      }
+
+      .status-review {
+        color: var(--danger);
+        font-weight: 700;
+      }
+
+      .status-posted {
+        color: var(--positive);
+        font-weight: 700;
+      }
+
+      .detail-pane {
+        padding: 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      .panel {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        overflow: hidden;
+      }
+
+      .panel-header {
+        padding: 12px 18px;
+        border-bottom: 1px solid var(--border);
+        background: var(--subtle);
+        font-weight: 700;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .panel-body {
+        padding: 18px;
+      }
+
+      .split-2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 18px;
+      }
+
+      .alert-error {
+        background: var(--danger-soft);
+        border: 1px solid #f5c2be;
+        border-radius: 8px;
+        padding: 12px 14px;
+        margin-bottom: 10px;
+        font-size: 14px;
+      }
+
+      .alert-ok {
+        background: var(--positive-soft);
+        border: 1px solid #b6e0cf;
+        border-radius: 8px;
+        padding: 12px 14px;
+        font-size: 14px;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14px;
+      }
+
+      th,
+      td {
+        text-align: left;
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      th {
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      pre {
+        margin: 0;
+        background: #0f1b24;
+        color: #e6eef5;
+        padding: 14px;
+        border-radius: 8px;
+        overflow-x: auto;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+
+      input,
+      textarea {
+        width: 100%;
+        font: inherit;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 10px 12px;
+        background: var(--bg);
+        color: var(--ink);
+      }
+
+      .audit-row {
+        display: grid;
+        grid-template-columns: 185px 205px minmax(0, 1fr);
+        gap: 14px;
+        padding: 10px 0;
+        border-bottom: 1px solid var(--border);
+        font-size: 13px;
+        align-items: start;
+      }
+
+      .audit-row:last-child {
+        border-bottom: none;
+      }
+
+      .error-inline {
+        color: var(--danger);
+        font-size: 13px;
+        font-weight: 600;
+        margin-top: 8px;
+      }
+
+      .modal-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 27, 36, 0.48);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        z-index: 50;
+      }
+
+      .modal-backdrop.open {
+        display: flex;
+      }
+
+      .modal {
+        background: var(--surface);
+        border-radius: 14px;
+        max-width: 580px;
+        width: 100%;
+        padding: 22px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      @media (max-width: 960px) {
+        .metrics-bar {
+          grid-template-columns: repeat(2, 1fr);
+        }
+        .workspace {
+          grid-template-columns: 1fr;
+        }
+        .split-2 {
+          grid-template-columns: 1fr;
+        }
+        .audit-row {
+          grid-template-columns: 1fr;
+          gap: 4px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">Doc-to-ERP Validation Pipeline / 跨境单证校验入库流</div>
+      <div class="header-actions">
+        <a class="btn-link" href="/api/documents/export.csv">Export CSV / 导出对账表</a>
+        <button id="seedBtn" type="button">Load 3 Trade Invoices / 灌入 3 份单证</button>
+        <button id="openModalBtn" class="primary" type="button">+ Ingest Invoice / 录入单证</button>
+      </div>
+    </header>
+
+    <section class="metrics-bar" aria-label="Validation metrics">
+      <div class="metric-cell">
+        <div class="metric-label">Total Invoices / 已解析单证</div>
+        <div id="mTotal" class="metric-value tabular">0</div>
+      </div>
+      <div class="metric-cell">
+        <div class="metric-label">Needs Review / 异常拦截待复核</div>
+        <div id="mReview" class="metric-value tabular" style="color: var(--danger)">0</div>
+      </div>
+      <div class="metric-cell">
+        <div class="metric-label">Discrepancies Caught / 拦截错误项</div>
+        <div id="mDisc" class="metric-value tabular" style="color: var(--warn)">0</div>
+      </div>
+      <div class="metric-cell">
+        <div class="metric-label">Posted to ERP / 已入账凭证</div>
+        <div id="mPosted" class="metric-value tabular" style="color: var(--positive)">0</div>
+      </div>
+    </section>
+
+    <main class="workspace">
+      <aside class="sidebar">
+        <div class="sidebar-header">
+          <span>Invoice Queue / 单证队列</span>
+          <span id="reviewBadge" class="tabular" style="font-size: 13px; color: var(--muted)">0 flagged</span>
+        </div>
+        <div id="queueList"></div>
+      </aside>
+
+      <section class="detail-pane" id="detailPane">
+        <div class="panel">
+          <div class="panel-header"><span>Quick Start / 演示引导</span></div>
+          <div class="panel-body">
+            Click <strong>Load 3 Trade Invoices</strong> above to inspect how deterministic Python validation passes clean invoices and blocks arithmetic errors, unknown SKUs, and currency mismatches before touching your ERP.
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div id="modalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Ingest invoice">
+      <div class="modal">
+        <h3 style="margin: 0">Ingest Raw Commercial Invoice Text / 模拟单证文本解析</h3>
+        <textarea id="inRaw" rows="9">COMMERCIAL INVOICE
+Invoice No: CI-2026-3099
+Supplier: Harbor Precision Co., Ltd.
+Tax ID: EIN-US-334455
+Currency: USD
+Incoterm: FOB Shenzhen
+LINE: TP-420Pro | 50 | 66.00 | 3300.00
+LINE: CC-900 | 100 | 29.00 | 2900.00
+TOTAL: 6200.00</textarea>
+        <div style="display: flex; justify-content: flex-end; gap: 10px">
+          <button id="closeModalBtn" type="button">Cancel</button>
+          <button id="submitDocBtn" class="primary" type="button">Parse & Validate</button>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      let documents = [];
+      let selectedId = null;
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replaceAll('&', '&amp;')
+          .replaceAll('<', '&lt;')
+          .replaceAll('>', '&gt;')
+          .replaceAll('"', '&quot;');
+      }
+
+      async function api(path, options = {}) {
+        const res = await fetch(path, {
+          headers: { 'Content-Type': 'application/json' },
+          ...options,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.detail || `Request failed (${res.status})`);
+        }
+        return data;
+      }
+
+      async function refreshAll() {
+        const [items, metrics, logs] = await Promise.all([
+          api('/api/documents'),
+          api('/api/metrics'),
+          api('/api/audit-logs'),
+        ]);
+        documents = items;
+        if (!selectedId && documents.length > 0) {
+          selectedId = documents[0].id;
+        }
+        document.getElementById('mTotal').textContent = metrics.total_documents;
+        document.getElementById('mReview').textContent = metrics.needs_review_count;
+        document.getElementById('mDisc').textContent = metrics.discrepancies_caught;
+        document.getElementById('mPosted').textContent = metrics.posted_count;
+        document.getElementById('reviewBadge').textContent = `${metrics.needs_review_count} flagged`;
+        renderQueue();
+        renderDetail(logs);
+      }
+
+      function renderQueue() {
+        const el = document.getElementById('queueList');
+        if (documents.length === 0) {
+          el.innerHTML = '<div style="padding:18px;color:var(--muted)">No invoices yet. Click "Load 3 Trade Invoices".</div>';
+          return;
+        }
+        el.innerHTML = documents
+          .map((doc) => {
+            const active = doc.id === selectedId ? 'active' : '';
+            const cls =
+              doc.status === 'posted_to_erp'
+                ? 'status-posted'
+                : doc.status === 'validated_ready'
+                  ? 'status-ready'
+                  : 'status-review';
+            const label =
+              doc.status === 'posted_to_erp'
+                ? `Posted (${doc.erp_voucher_id})`
+                : doc.status === 'validated_ready'
+                  ? 'Ready'
+                  : `${doc.discrepancy_count} issues`;
+            return `
+              <div class="queue-item ${active}" data-id="${doc.id}">
+                <div class="queue-subject">${escapeHtml(doc.invoice_no)} · ${escapeHtml(doc.currency)} ${Number(doc.declared_total).toFixed(2)}</div>
+                <div class="queue-meta">
+                  <span>${escapeHtml(doc.supplier)}</span>
+                  <span class="${cls}">${escapeHtml(label)}</span>
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+
+        el.querySelectorAll('.queue-item').forEach((node) => {
+          node.addEventListener('click', () => {
+            selectedId = Number(node.getAttribute('data-id'));
+            refreshAll();
+          });
+        });
+      }
+
+      function renderDetail(logs) {
+        const pane = document.getElementById('detailPane');
+        const doc = documents.find((d) => d.id === selectedId);
+        if (!doc) return;
+
+        const isPosted = doc.status === 'posted_to_erp';
+        const needsOverride = doc.status === 'needs_review';
+
+        const discHtml = doc.discrepancies.length
+          ? doc.discrepancies
+              .map(
+                (d) => `
+                  <div class="alert-error">
+                    <strong>[${escapeHtml(d.code)}] (${escapeHtml(d.severity)})</strong>
+                    <div style="margin-top:4px">${escapeHtml(d.message)}</div>
+                  </div>
+                `,
+              )
+              .join('')
+          : '<div class="alert-ok">All deterministic checks passed: line math, grand total, master SKU catalog, currency, tax ID, and duplicate gate.</div>';
+
+        const linesHtml = doc.lines
+          .map(
+            (l) => `
+              <tr>
+                <td><strong>${escapeHtml(l.sku)}</strong></td>
+                <td class="tabular">${l.qty}</td>
+                <td class="tabular">${Number(l.unit_price).toFixed(2)}</td>
+                <td class="tabular">${Number(l.line_total).toFixed(2)}</td>
+                <td class="tabular">${(l.qty * l.unit_price).toFixed(2)}</td>
+              </tr>
+            `,
+          )
+          .join('');
+
+        const auditHtml = logs
+          .slice(0, 8)
+          .map(
+            (log) => `
+              <div class="audit-row">
+                <span class="tabular" style="color:var(--muted)">${escapeHtml(log.timestamp)}</span>
+                <strong>${escapeHtml(log.action)}</strong>
+                <span>#${log.document_id} (${escapeHtml(log.actor)}): ${escapeHtml(log.detail)}</span>
+              </div>
+            `,
+          )
+          .join('');
+
+        pane.innerHTML = `
+          <div class="panel">
+            <div class="panel-header">
+              <span>${escapeHtml(doc.invoice_no)} — ${escapeHtml(doc.supplier)}</span>
+              <span class="tabular" style="font-size:13px;color:var(--muted)">Tax ID: ${escapeHtml(doc.tax_id)} | Declared: ${escapeHtml(doc.currency)} ${Number(doc.declared_total).toFixed(2)} | Computed: ${Number(doc.computed_total).toFixed(2)}</span>
+            </div>
+            <div class="panel-body">
+              ${discHtml}
+              <div style="margin-top:14px;overflow-x:auto">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>SKU</th>
+                      <th>Qty</th>
+                      <th>Unit Price</th>
+                      <th>Doc Line Total</th>
+                      <th>Computed Sum</th>
+                    </tr>
+                  </thead>
+                  <tbody>${linesHtml}</tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="split-2">
+            <div class="panel">
+              <div class="panel-header"><span>ERP Posting Gate / 财务入账审批</span></div>
+              <div class="panel-body">
+                ${
+                  needsOverride
+                    ? '<label for="overrideReason" style="display:block;font-weight:600;margin-bottom:6px;color:var(--danger)">Override reason required (this invoice failed validation)</label><textarea id="overrideReason" rows="3" placeholder="Explain supplier confirmation or approved variance..."></textarea>'
+                    : isPosted
+                      ? `<div class="alert-ok">Posted to ERP as <strong>${escapeHtml(doc.erp_voucher_id)}</strong> by ${escapeHtml(doc.reviewed_by)} at ${escapeHtml(doc.posted_at)}.${doc.override_reason ? `<div style="margin-top:6px">Override note: ${escapeHtml(doc.override_reason)}</div>` : ''}</div>`
+                      : '<p style="margin-top:0;color:var(--muted)">Verified invoice is ready for 1-click ERP voucher posting.</p>'
+                }
+                <div style="margin-top:12px">
+                  <button id="postBtn" class="${needsOverride ? 'primary' : 'approve-btn'}" type="button" ${isPosted ? 'disabled' : ''}>
+                    ${isPosted ? `Posted (${doc.erp_voucher_id})` : needsOverride ? 'Override & Post to ERP / 填原因强推入账' : 'Post Clean Invoice to ERP / 一键入账'}
+                  </button>
+                </div>
+                <div id="postErr" class="error-inline"></div>
+              </div>
+            </div>
+            <div class="panel">
+              <div class="panel-header"><span>ERP Voucher Payload (JSON)</span></div>
+              <div class="panel-body"><pre>${escapeHtml(JSON.stringify(doc.erp_payload, null, 2))}</pre></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header"><span>Validation & Override Audit Trail / 合规校验审计日志</span></div>
+            <div class="panel-body">${auditHtml}</div>
+          </div>
+        `;
+
+        const postBtn = document.getElementById('postBtn');
+        if (postBtn && !isPosted) {
+          postBtn.addEventListener('click', async () => {
+            const errEl = document.getElementById('postErr');
+            errEl.textContent = '';
+            const reasonEl = document.getElementById('overrideReason');
+            const overrideReason = reasonEl ? reasonEl.value : undefined;
+            try {
+              await api(`/api/documents/${doc.id}/post-erp`, {
+                method: 'POST',
+                body: JSON.stringify({
+                  reviewer: 'Finance Lead',
+                  override_reason: overrideReason,
+                }),
+              });
+              await refreshAll();
+            } catch (err) {
+              errEl.textContent = err.message;
+            }
+          });
+        }
+      }
+
+      document.getElementById('seedBtn').addEventListener('click', async () => {
+        const res = await api('/api/documents/seed', { method: 'POST' });
+        if (res.items && res.items.length > 0) {
+          selectedId = res.items[0].id;
+        }
+        await refreshAll();
+      });
+
+      const backdrop = document.getElementById('modalBackdrop');
+      document.getElementById('openModalBtn').addEventListener('click', () => backdrop.classList.add('open'));
+      document.getElementById('closeModalBtn').addEventListener('click', () => backdrop.classList.remove('open'));
+      document.getElementById('submitDocBtn').addEventListener('click', async () => {
+        const created = await api('/api/documents', {
+          method: 'POST',
+          body: JSON.stringify({ raw_text: document.getElementById('inRaw').value }),
+        });
+        selectedId = created.id;
+        backdrop.classList.remove('open');
+        await refreshAll();
+      });
+
+      refreshAll();
+    </script>
+  </body>
+</html>
