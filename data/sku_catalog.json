@@ -1,0 +1,26 @@
+[
+  {
+    "sku": "TP-420Pro",
+    "name": "Industrial Thermal Label Printer",
+    "hs_code": "8443.32.10",
+    "currency": "USD",
+    "min_unit_price": 52.0,
+    "max_unit_price": 75.0
+  },
+  {
+    "sku": "CC-900",
+    "name": "Smart Cold-Chain GPS Sensor",
+    "hs_code": "9025.19.80",
+    "currency": "USD",
+    "min_unit_price": 24.0,
+    "max_unit_price": 42.0
+  },
+  {
+    "sku": "WH-710",
+    "name": "Rugged Barcode Warehouse Scanner",
+    "hs_code": "8471.60.90",
+    "currency": "USD",
+    "min_unit_price": 38.0,
+    "max_unit_price": 62.0
+  }
+]
