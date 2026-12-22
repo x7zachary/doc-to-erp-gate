@@ -1,0 +1,11 @@
+services:
+  doc-to-erp:
+    build: .
+    container_name: cross-border-doc-to-erp
+    ports:
+      - "8011:8011"
+    env_file:
+      - .env.example
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
