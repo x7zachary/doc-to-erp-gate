@@ -4,12 +4,6 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Cross-Border Doc-to-ERP Validation Pipeline</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
-      rel="stylesheet"
-    />
     <style>
       :root {
         --bg: #f6f7f4;
@@ -35,7 +29,7 @@
 
       body {
         margin: 0;
-        font-family: 'Plus Jakarta Sans', 'Noto Sans SC', system-ui, sans-serif;
+        font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
         background: var(--bg);
         color: var(--ink);
         font-size: 15px;
@@ -61,6 +55,23 @@
         font-size: 18px;
         font-weight: 800;
         letter-spacing: -0.02em;
+      }
+
+      .brand-meta {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--muted);
+        margin-top: 2px;
+      }
+
+      .error-banner {
+        display: none;
+        padding: 10px 24px;
+        background: var(--danger-soft);
+        border-bottom: 1px solid #f5c2be;
+        color: var(--danger);
+        font-size: 13px;
+        font-weight: 600;
       }
 
       .header-actions {
@@ -356,13 +367,18 @@
   </head>
   <body>
     <header>
-      <div class="brand">Doc-to-ERP Validation Pipeline / 跨境单证校验入库流</div>
+      <div>
+        <div class="brand">Doc-to-ERP Validation Pipeline / 跨境单证校验入库流</div>
+        <div class="brand-meta">Offline Deterministic Validation Mode (Zero External API Calls)</div>
+      </div>
       <div class="header-actions">
         <a class="btn-link" href="/api/documents/export.csv">Export CSV / 导出对账表</a>
+        <button id="resetBtn" type="button">Reset / 清空重置</button>
         <button id="seedBtn" type="button">Load 3 Trade Invoices / 灌入 3 份单证</button>
         <button id="openModalBtn" class="primary" type="button">+ Ingest Invoice / 录入单证</button>
       </div>
     </header>
+    <div id="errorBanner" class="error-banner" role="alert"></div>
 
     <section class="metrics-bar" aria-label="Validation metrics">
       <div class="metric-cell">
@@ -405,6 +421,9 @@
     <div id="modalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Ingest invoice">
       <div class="modal">
         <h3 style="margin: 0">Ingest Raw Commercial Invoice Text / 模拟单证文本解析</h3>
+        <div style="font-size: 12px; color: var(--muted)">
+          Format: include <code>Invoice No:</code>, <code>Currency:</code>, <code>TOTAL:</code>, and <code>LINE: SKU | QTY | PRICE | TOTAL</code> rows (offline MVP parser; production adds PDF/vision extraction before this gate).
+        </div>
         <textarea id="inRaw" rows="9">COMMERCIAL INVOICE
 Invoice No: CI-2026-3099
 Supplier: Harbor Precision Co., Ltd.
@@ -414,6 +433,7 @@ Incoterm: FOB Shenzhen
 LINE: TP-420Pro | 50 | 66.00 | 3300.00
 LINE: CC-900 | 100 | 29.00 | 2900.00
 TOTAL: 6200.00</textarea>
+        <div id="modalError" role="alert" style="display: none; color: var(--danger); font-size: 13px; font-weight: 600"></div>
         <div style="display: flex; justify-content: flex-end; gap: 10px">
           <button id="closeModalBtn" type="button">Cancel</button>
           <button id="submitDocBtn" class="primary" type="button">Parse & Validate</button>
@@ -423,7 +443,47 @@ TOTAL: 6200.00</textarea>
 
     <script>
       let documents = [];
-      let selectedId = null;
+      let selectedId = (() => {
+        try {
+          const saved = Number(sessionStorage.getItem('doc_erp_selected_id'));
+          return Number.isFinite(saved) && saved > 0 ? saved : null;
+        } catch {
+          return null;
+        }
+      })();
+      let resetArmedTimer = null;
+
+      function saveSelectedId(id) {
+        selectedId = id;
+        try {
+          if (id) sessionStorage.setItem('doc_erp_selected_id', String(id));
+          else sessionStorage.removeItem('doc_erp_selected_id');
+        } catch {}
+      }
+
+      function setModalError(message) {
+        const el = document.getElementById('modalError');
+        if (!el) return;
+        if (message) {
+          el.textContent = message;
+          el.style.display = 'block';
+        } else {
+          el.textContent = '';
+          el.style.display = 'none';
+        }
+      }
+
+      function setError(message) {
+        const el = document.getElementById('errorBanner');
+        if (!el) return;
+        if (message) {
+          el.textContent = message;
+          el.style.display = 'block';
+        } else {
+          el.textContent = '';
+          el.style.display = 'none';
+        }
+      }
 
       function escapeHtml(str) {
         return String(str ?? '')
@@ -446,22 +506,29 @@ TOTAL: 6200.00</textarea>
       }
 
       async function refreshAll() {
-        const [items, metrics, logs] = await Promise.all([
-          api('/api/documents'),
-          api('/api/metrics'),
-          api('/api/audit-logs'),
-        ]);
-        documents = items;
-        if (!selectedId && documents.length > 0) {
-          selectedId = documents[0].id;
+        try {
+          const [items, metrics, logs] = await Promise.all([
+            api('/api/documents'),
+            api('/api/metrics'),
+            api('/api/audit-logs'),
+          ]);
+          setError('');
+          documents = items;
+          if (documents.length === 0) {
+            saveSelectedId(null);
+          } else if (!selectedId || !documents.some((d) => d.id === selectedId)) {
+            saveSelectedId(documents[0].id);
+          }
+          document.getElementById('mTotal').textContent = metrics.total_documents;
+          document.getElementById('mReview').textContent = metrics.needs_review_count;
+          document.getElementById('mDisc').textContent = metrics.discrepancies_caught;
+          document.getElementById('mPosted').textContent = metrics.posted_count;
+          document.getElementById('reviewBadge').textContent = `${metrics.needs_review_count} flagged`;
+          renderQueue();
+          renderDetail(logs);
+        } catch (err) {
+          setError(err.message || 'Failed to refresh invoice queue.');
         }
-        document.getElementById('mTotal').textContent = metrics.total_documents;
-        document.getElementById('mReview').textContent = metrics.needs_review_count;
-        document.getElementById('mDisc').textContent = metrics.discrepancies_caught;
-        document.getElementById('mPosted').textContent = metrics.posted_count;
-        document.getElementById('reviewBadge').textContent = `${metrics.needs_review_count} flagged`;
-        renderQueue();
-        renderDetail(logs);
       }
 
       function renderQueue() {
@@ -499,7 +566,7 @@ TOTAL: 6200.00</textarea>
 
         el.querySelectorAll('.queue-item').forEach((node) => {
           node.addEventListener('click', () => {
-            selectedId = Number(node.getAttribute('data-id'));
+            saveSelectedId(Number(node.getAttribute('data-id')));
             refreshAll();
           });
         });
@@ -508,7 +575,22 @@ TOTAL: 6200.00</textarea>
       function renderDetail(logs) {
         const pane = document.getElementById('detailPane');
         const doc = documents.find((d) => d.id === selectedId);
-        if (!doc) return;
+        if (!doc) {
+          pane.innerHTML = `
+            <div class="panel">
+              <div class="panel-header"><span>Quick Start / 演示引导</span></div>
+              <div class="panel-body">
+                <p style="margin-top:0">Click below to inspect how deterministic Python validation passes clean invoices and blocks arithmetic errors, unknown SKUs, and currency mismatches before touching your ERP.</p>
+                <button id="emptySeedBtn" class="primary" type="button">Load 3 Trade Invoices / 一键加载 3 份单证</button>
+              </div>
+            </div>
+          `;
+          const emptySeedBtn = document.getElementById('emptySeedBtn');
+          if (emptySeedBtn) {
+            emptySeedBtn.addEventListener('click', () => document.getElementById('seedBtn').click());
+          }
+          return;
+        }
 
         const isPosted = doc.status === 'posted_to_erp';
         const needsOverride = doc.status === 'needs_review';
@@ -616,6 +698,7 @@ TOTAL: 6200.00</textarea>
             errEl.textContent = '';
             const reasonEl = document.getElementById('overrideReason');
             const overrideReason = reasonEl ? reasonEl.value : undefined;
+            postBtn.disabled = true;
             try {
               await api(`/api/documents/${doc.id}/post-erp`, {
                 method: 'POST',
@@ -627,30 +710,97 @@ TOTAL: 6200.00</textarea>
               await refreshAll();
             } catch (err) {
               errEl.textContent = err.message;
+              postBtn.disabled = false;
             }
           });
         }
       }
 
-      document.getElementById('seedBtn').addEventListener('click', async () => {
-        const res = await api('/api/documents/seed', { method: 'POST' });
-        if (res.items && res.items.length > 0) {
-          selectedId = res.items[0].id;
+      const resetBtnEl = document.getElementById('resetBtn');
+      const resetDefaultText = resetBtnEl.textContent;
+      function disarmReset() {
+        if (resetArmedTimer) {
+          clearTimeout(resetArmedTimer);
+          resetArmedTimer = null;
         }
-        await refreshAll();
+        resetBtnEl.dataset.armed = '';
+        resetBtnEl.textContent = resetDefaultText;
+        resetBtnEl.style.color = '';
+        resetBtnEl.style.borderColor = '';
+      }
+
+      resetBtnEl.addEventListener('click', async () => {
+        if (resetBtnEl.dataset.armed !== '1') {
+          resetBtnEl.dataset.armed = '1';
+          resetBtnEl.textContent = 'Confirm Reset? / 确认清空？';
+          resetBtnEl.style.color = '#b42318';
+          resetBtnEl.style.borderColor = '#b42318';
+          resetArmedTimer = setTimeout(disarmReset, 4000);
+          return;
+        }
+        disarmReset();
+        resetBtnEl.disabled = true;
+        try {
+          setError('');
+          await api('/api/reset', { method: 'POST' });
+          saveSelectedId(null);
+          await refreshAll();
+        } catch (err) {
+          setError(err.message || 'Failed to reset demo data.');
+        } finally {
+          resetBtnEl.disabled = false;
+        }
+      });
+
+      document.getElementById('seedBtn').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        try {
+          setError('');
+          const res = await api('/api/documents/seed', { method: 'POST' });
+          if (res.items && res.items.length > 0) {
+            saveSelectedId(res.items[0].id);
+          }
+          await refreshAll();
+        } catch (err) {
+          setError(err.message || 'Failed to load sample invoices.');
+        } finally {
+          btn.disabled = false;
+        }
       });
 
       const backdrop = document.getElementById('modalBackdrop');
-      document.getElementById('openModalBtn').addEventListener('click', () => backdrop.classList.add('open'));
-      document.getElementById('closeModalBtn').addEventListener('click', () => backdrop.classList.remove('open'));
-      document.getElementById('submitDocBtn').addEventListener('click', async () => {
-        const created = await api('/api/documents', {
-          method: 'POST',
-          body: JSON.stringify({ raw_text: document.getElementById('inRaw').value }),
-        });
-        selectedId = created.id;
+      document.getElementById('openModalBtn').addEventListener('click', () => {
+        setModalError('');
+        backdrop.classList.add('open');
+      });
+      document.getElementById('closeModalBtn').addEventListener('click', () => {
+        setModalError('');
         backdrop.classList.remove('open');
-        await refreshAll();
+      });
+      document.getElementById('submitDocBtn').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const rawText = document.getElementById('inRaw').value.trim();
+        if (rawText.length < 10 || !/^LINE\s*:/im.test(rawText)) {
+          setModalError('No LINE: SKU | QTY | PRICE | TOTAL row found. Follow the template above so the offline rule parser can read line items.');
+          return;
+        }
+        btn.disabled = true;
+        try {
+          setModalError('');
+          setError('');
+          const created = await api('/api/documents', {
+            method: 'POST',
+            body: JSON.stringify({ raw_text: rawText }),
+          });
+          saveSelectedId(created.id);
+          backdrop.classList.remove('open');
+          await refreshAll();
+        } catch (err) {
+          setModalError(err.message || 'Failed to parse invoice.');
+        } finally {
+          btn.disabled = false;
+        }
       });
 
       refreshAll();

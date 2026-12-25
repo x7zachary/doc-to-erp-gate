@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from fastapi.testclient import TestClient
 
@@ -78,6 +79,7 @@ def test_api_seed_validation_override_and_csv_export(tmp_path):
     home = client.get("/")
     assert home.status_code == 200
     assert "Doc-to-ERP" in home.text
+    assert "fonts.googleapis.com" not in home.text
 
     seed_resp = client.post("/api/documents/seed")
     assert seed_resp.status_code == 201
@@ -140,3 +142,48 @@ def test_api_seed_validation_override_and_csv_export(tmp_path):
     assert metrics["posted_count"] == 2
     assert metrics["needs_review_count"] == 1
     assert metrics["discrepancies_caught"] >= 2
+
+    reset_resp = client.post("/api/reset")
+    assert reset_resp.status_code == 200
+    assert client.get("/api/metrics").json()["total_documents"] == 0
+
+
+def test_double_seed_is_idempotent_without_false_duplicates(tmp_path):
+    client = TestClient(create_app(db_path=tmp_path / "idem.db", catalog_path=CATALOG_PATH))
+    first = client.post("/api/documents/seed").json()
+    second = client.post("/api/documents/seed").json()
+    assert first["seeded"] == 3
+    assert second["seeded"] == 0
+    assert second["skipped"] == 3
+    docs = client.get("/api/documents").json()
+    assert len(docs) == 3
+    clean = next(d for d in docs if d["invoice_no"] == "CI-2026-3011")
+    assert clean["status"] == "validated_ready"
+
+
+def test_n8n_workflow_if_condition_matches_validator_ready_status():
+    workflow_path = (
+        Path(__file__).resolve().parent.parent
+        / "n8n"
+        / "doc-to-erp-validation-workflow.json"
+    )
+    workflow = json.loads(workflow_path.read_text(encoding="utf-8"))
+    if_node = next(n for n in workflow["nodes"] if n["name"] == "Passed Hard Rules?")
+    right_value = if_node["parameters"]["conditions"]["conditions"][0]["rightValue"]
+
+    catalog = load_sku_catalog(CATALOG_PATH)
+    raw_doc = (
+        "COMMERCIAL INVOICE\n"
+        "Invoice No: CI-2026-1001\n"
+        "Supplier: Shenzhen Apex Hardware Co., Ltd.\n"
+        "Tax ID: VAT-DE-445566\n"
+        "Currency: USD\n"
+        "Incoterm: FOB Shenzhen\n"
+        "LINE: TP-420Pro | 100 | 64.00 | 6400.00\n"
+        "LINE: CC-900 | 50 | 30.00 | 1500.00\n"
+        "TOTAL: 7900.00\n"
+    )
+    parsed = parse_invoice_text(raw_doc)
+    result = validate_invoice(parsed, catalog, existing_invoice_nos=set())
+
+    assert right_value == result.status == "validated_ready"

@@ -45,7 +45,7 @@
             {
               "id": "cond-ready",
               "leftValue": "={{ $json.status }}",
-              "rightValue": "ready_for_erp",
+              "rightValue": "validated_ready",
               "operator": {
                 "type": "string",
                 "operation": "equals"
@@ -68,7 +68,7 @@
         "url": "=http://doc-to-erp:8011/api/documents/{{ $json.id }}/post-erp",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\"reviewer\": \"n8n-auto-gate\"}",
+        "jsonBody": "={{ JSON.stringify({ reviewer: 'n8n-auto-gate' }) }}",
         "options": {
           "timeout": 15000
         }

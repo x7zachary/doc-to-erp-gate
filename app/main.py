@@ -129,8 +129,18 @@ def create_app(
 
     @app.post("/api/documents/seed", status_code=201)
     def seed_documents() -> dict[str, Any]:
-        created = [_ingest_text(raw) for raw in SAMPLE_DOCUMENTS]
-        return {"seeded": len(created), "items": created}
+        existing = storage.existing_invoice_nos()
+        created: list[dict[str, Any]] = []
+        skipped = 0
+        for raw in SAMPLE_DOCUMENTS:
+            parsed = parse_invoice_text(raw)
+            if parsed.invoice_no in existing:
+                skipped += 1
+                continue
+            created.append(_ingest_text(raw))
+            existing.add(parsed.invoice_no)
+        items = created if created else storage.list_documents()[: len(SAMPLE_DOCUMENTS)]
+        return {"seeded": len(created), "skipped": skipped, "items": items}
 
     @app.post("/api/documents/{doc_id}/post-erp")
     def post_document(doc_id: int, body: PostErpRequest) -> dict[str, Any]:
@@ -197,6 +207,11 @@ def create_app(
     @app.get("/api/audit-logs")
     def list_audit_logs() -> list[dict[str, Any]]:
         return storage.list_audit_logs(limit=60)
+
+    @app.post("/api/reset")
+    def reset_demo() -> dict[str, str]:
+        storage.clear_all()
+        return {"status": "reset"}
 
     @app.get("/api/metrics")
     def get_metrics() -> dict[str, Any]:

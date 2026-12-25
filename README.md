@@ -12,7 +12,7 @@ Email / PDF / Webhook
         │  POST /api/documents
         ▼
   doc-to-erp-gate (FastAPI + Deterministic Rules + SQLite Audit Log)
-        ├── status == "ready_for_erp"  ──► POST /api/documents/{id}/post-erp (200 OK)
+        ├── status == "validated_ready"  ──► POST /api/documents/{id}/post-erp (200 OK)
         └── status == "needs_review"   ──► 422 Blocked + discrepancies JSON (human override required)
 ```
 
@@ -29,7 +29,7 @@ Email / PDF / Webhook
 docker compose up --build -d
 ```
 
-Open `http://127.0.0.1:8011` and click **Seed Sample Documents** (or inspect OpenAPI docs at `http://127.0.0.1:8011/docs`).
+Open `http://127.0.0.1:8011` and click **Load 3 Trade Invoices** (or inspect OpenAPI docs at `http://127.0.0.1:8011/docs`).
 
 ## Run Locally & Test
 
@@ -51,12 +51,13 @@ uvicorn app.main:app --host 127.0.0.1 --port 8011
 | Method | Path | Purpose |
 | :--- | :--- | :--- |
 | `POST` | `/api/documents` | Parse and deterministically validate raw invoice text (`raw_text`) |
-| `POST` | `/api/documents/seed` | Load 3 sample invoices (1 clean pass, 2 error triggers) |
+| `POST` | `/api/documents/seed` | Idempotently load 3 sample invoices (1 clean pass, 2 error triggers; skips existing invoice numbers) |
 | `GET` | `/api/documents` | List ingested documents and validation statuses |
 | `POST` | `/api/documents/{doc_id}/post-erp` | Post clean doc to ERP (blocks dirty docs with `422` unless `override_reason` is supplied) |
 | `GET` | `/api/documents/export.csv` | Download UTF-8 BOM reconciliation CSV |
 | `GET` | `/api/audit-logs` | Inspect pass/block/override audit events |
 | `GET` | `/api/metrics` | Summary pipeline metrics |
+| `POST` | `/api/reset` | Reset demo database and audit logs |
 
 ## Import into n8n
 

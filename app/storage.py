@@ -212,3 +212,8 @@ class DocErpStorage:
                 "posted_count": row["posted_count"] or 0,
                 "discrepancies_caught": row["discrepancies_caught"] or 0,
             }
+
+    def clear_all(self) -> None:
+        with self._connect() as conn:
+            conn.execute("DELETE FROM documents")
+            conn.execute("DELETE FROM audit_logs")
